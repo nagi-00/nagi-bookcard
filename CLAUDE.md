@@ -1,6 +1,6 @@
 # nagi-bookcard
 
-독서 기록 카드 메이커. Vite + Vanilla JS(프레임워크 없음). 알라딘 TTB API로 책을
+독서 기록 카드 메이커. Vite + Vanilla JS(프레임워크 없음). 카카오 책 검색 API로 책을
 검색하고, 표지/별점/메모/날짜를 담은 카드를 만들어 PNG로 내보낸다.
 
 ## 작업 방식 (중요)
@@ -52,7 +52,7 @@ src/
     photoEditor.js      업로드 이미지 편집기: 원본 비율 표시 + 사각형 크롭(자유/1:1) + 회전/반전
     cropExport.js       내보내기용 크롭 오버레이 (card-scene 위)
     export.js           html-to-image로 PNG 내보내기 / 클립보드 복사
-    search.js           알라딘 TTB 책 검색
+    search.js           카카오 책 검색 (bookshelves-server 프록시 경유) + 표지 프록시 헬퍼
     colorSystem.js      표지에서 색 추출 → CSS 변수 적용
     util.js             escapeHTML 등
   styles/
@@ -71,6 +71,16 @@ src/
 
 ## 테스트 현황
 
-`npm test` 시 4건 실패(`colorSystem`, `search`)는 **기존 테스트-구현 시그니처
-불일치**로, 최근 작업과 무관하다. 새로 깨진 게 아니라면 그대로 둬도 된다.
+`npm test` 시 4건 실패(`state`, `colorSystem`)는 **기존 테스트-구현 시그니처
+불일치**로, 검색 API 이전 작업과 무관하다. `search.js` 테스트는 통과한다.
 （고치려면 테스트와 구현 중 어느 쪽을 정본으로 볼지 먼저 확인할 것.）
+
+## 책 검색 API (2026-12 카카오로 이전)
+
+알라딘 OpenAPI가 2026-10-30 종료되어 `bookshelves-server`(Render)가 카카오 책
+검색 API를 프록시한다. 브라우저에는 카카오 REST API 키를 `localStorage["nagi_kakao_key"]`
+에 두거나, 비워 두고 서버 환경변수(`KAKAO_REST_KEY`) 키를 쓴다.
+
+- 검색 결과의 `cover`는 카카오 CDN 원본 주소라 CORS 헤더가 없다. 카드에 넣을 때는
+  반드시 `proxiedCover()`로 `/api/img`를 거친 URL을 써야 PNG 내보내기에서 표지가 빠지지 않는다.
+- 서버가 잠든(Render 무료 플랜) 동안에는 첫 검색·첫 표지 로딩이 느릴 수 있다.

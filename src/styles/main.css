@@ -317,30 +317,30 @@ textarea.text-input { resize: vertical; min-height: 72px; }
   color: #8FAF8E; text-decoration: none;
 }
 #onboarding-modal .modal-desc a:hover { text-decoration: underline; }
-#ttb-key-input {
+#kakao-key-input {
   width: 100%; padding: 10px 14px;
   border: 1px solid #D6D0C8; border-radius: 10px;
   background: #F0EBE3; font-size: 13px; color: #2C2825;
   outline: none; font-family: inherit; margin-bottom: 12px;
 }
-#ttb-key-input:focus { border-color: #8FAF8E; }
+#kakao-key-input:focus { border-color: #8FAF8E; }
 .modal-btns {
   display: flex; gap: 8px;
 }
-#ttb-key-skip {
+#kakao-key-skip {
   flex: 1; padding: 11px; border-radius: 12px;
   border: 1px solid #D6D0C8; background: transparent;
   color: #8C8680; font-size: 13px; font-weight: 500;
   cursor: pointer; font-family: inherit;
 }
-#ttb-key-skip:hover { background: #F0EBE3; }
-#ttb-key-save {
+#kakao-key-skip:hover { background: #F0EBE3; }
+#kakao-key-save {
   flex: 2; padding: 11px; border-radius: 12px; border: none;
   background: #8FAF8E; color: #fff;
   font-size: 13px; font-weight: 600; cursor: pointer;
   font-family: inherit;
 }
-#ttb-key-save:hover { opacity: 0.85; }
+#kakao-key-save:hover { opacity: 0.85; }
 .key-setting-btn {
   background: none; border: none; cursor: pointer;
   font-size: 11px; color: #B8B2AA; padding: 0;

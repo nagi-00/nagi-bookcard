@@ -4,29 +4,41 @@ import { state, setState, subscribe } from './state.js'
 import { renderCard, initCoverDrag, initCardDrag, resetCardOffset } from './modules/card.js'
 import { openPhotoEditor } from './modules/photoEditor.js'
 import { openCropUI } from './modules/cropExport.js'
-import { searchBooks } from './modules/search.js'
+import { searchBooks, proxiedCover } from './modules/search.js'
 import { deriveColors, applyCssVars, pickColorWithEyeDropper } from './modules/colorSystem.js'
 import { exportToPng, exportToClipboard } from './modules/export.js'
 import { escapeHTML as esc } from './modules/util.js'
 
-// ── TTB 키 관리 ──
-const TTB_KEY_STORAGE = 'nagi_ttb_key'
-function getTtbKey() { return localStorage.getItem(TTB_KEY_STORAGE) || '' }
-function saveTtbKey(key) { localStorage.setItem(TTB_KEY_STORAGE, key.trim()) }
+// ── 카카오 REST API 키 관리 ──
+// 알라딘 TTB 키는 2026-10-30 API 종료로 더 이상 쓸 수 없다.
+const API_KEY_STORAGE = 'nagi_kakao_key'
+const LEGACY_KEY_STORAGE = 'nagi_ttb_key'
+const KEY_PROMPT_DISMISSED = 'nagi_kakao_key_dismissed'
+
+function getApiKey() { return localStorage.getItem(API_KEY_STORAGE) || '' }
+function saveApiKey(key) { localStorage.setItem(API_KEY_STORAGE, key.trim()) }
+
+// 예전 TTB 키가 카카오 REST 키 형태(32자리 hex)일 때만 옮겨온다.
+;(function migrateLegacyKey() {
+  const old = (localStorage.getItem(LEGACY_KEY_STORAGE) || '').trim()
+  if (!getApiKey() && /^[0-9a-f]{32}$/i.test(old)) saveApiKey(old)
+  localStorage.removeItem(LEGACY_KEY_STORAGE)
+})()
 
 // ── 온보딩 모달 ──
 document.body.insertAdjacentHTML('beforeend', `
   <div id="onboarding-overlay">
     <div id="onboarding-modal">
-      <div class="modal-title">TTB key</div>
+      <div class="modal-title">Kakao API key</div>
       <div class="modal-desc">
-        책 검색 기능을 사용하려면 알라딘 TTB API 키가 필요합니다.<br>
-        키는 <a href="https://www.aladin.co.kr/ttb/wblog_manage.aspx" target="_blank" rel="noopener">알라딘 Thanks to Bloggers↗</a>에서 발급받을 수 있습니다.
+        책 검색은 카카오 책 검색 API로 동작합니다.<br>
+        <a href="https://developers.kakao.com/console/app" target="_blank" rel="noopener">Kakao Developers↗</a>에서 앱을 만들고 <b>REST API 키</b>를 복사해 넣어 주세요.<br>
+        비워 두면 서버에 설정된 기본 키로 검색합니다.
       </div>
-      <input id="ttb-key-input" type="text" placeholder="TTB key here">
+      <input id="kakao-key-input" type="text" placeholder="REST API key (선택)">
       <div class="modal-btns">
-        <button id="ttb-key-skip">직접 입력하기</button>
-        <button id="ttb-key-save">Save & Start</button>
+        <button id="kakao-key-skip">나중에</button>
+        <button id="kakao-key-save">Save &amp; Start</button>
       </div>
     </div>
   </div>`)
@@ -34,32 +46,32 @@ document.body.insertAdjacentHTML('beforeend', `
 function showOnboarding() { document.getElementById('onboarding-overlay').classList.remove('hidden') }
 function hideOnboarding() { document.getElementById('onboarding-overlay').classList.add('hidden') }
 
-document.getElementById('ttb-key-save').addEventListener('click', () => {
-  const key = document.getElementById('ttb-key-input').value.trim()
-  if (!key) return
-  saveTtbKey(key)
+document.getElementById('kakao-key-save').addEventListener('click', () => {
+  const key = document.getElementById('kakao-key-input').value.trim()
+  if (key) { saveApiKey(key); localStorage.removeItem(KEY_PROMPT_DISMISSED) }
   hideOnboarding()
 })
-document.getElementById('ttb-key-skip').addEventListener('click', () => {
+// 키가 없어도 서버 기본 키로 검색되므로 건너뛸 수 있다.
+document.getElementById('kakao-key-skip').addEventListener('click', () => {
+  localStorage.setItem(KEY_PROMPT_DISMISSED, '1')
   hideOnboarding()
 })
-document.getElementById('ttb-key-input').addEventListener('keydown', e => {
-  if (e.key === 'Enter') document.getElementById('ttb-key-save').click()
+document.getElementById('kakao-key-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('kakao-key-save').click()
 })
-// ESC: only allow dismissal when a TTB key already exists (so first-run users aren't softlocked out)
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return
   const overlay = document.getElementById('onboarding-overlay')
-  if (overlay && !overlay.classList.contains('hidden') && getTtbKey()) hideOnboarding()
+  if (overlay && !overlay.classList.contains('hidden')) hideOnboarding()
 })
-if (!getTtbKey()) showOnboarding()
+if (!getApiKey() && !localStorage.getItem(KEY_PROMPT_DISMISSED)) showOnboarding()
 
 // ── 패널 HTML 주입 ──
 document.getElementById('panel').innerHTML = `
   <div class="panel-section">
     <div class="panel-section-title" style="display:flex;align-items:center;justify-content:space-between;">
       SEARCH
-      <button class="key-setting-btn" id="change-key-btn">TTB KEY</button>
+      <button class="key-setting-btn" id="change-key-btn">API KEY</button>
     </div>
     <div id="search-wrap">
       <input id="search-input" type="text" placeholder="Search...">
@@ -312,7 +324,13 @@ async function runSearch(q) {
   const results = document.getElementById('search-results')
   results.innerHTML = '<div style="padding:8px 12px;font-size:12px;color:#8C8680">Searching...</div>'
   results.classList.add('open')
-  const books = await searchBooks(q, getTtbKey())
+  let books = []
+  try {
+    books = await searchBooks(q, getApiKey())
+  } catch (e) {
+    results.innerHTML = `<div style="padding:8px 12px;font-size:12px;color:#B4553F">${esc(e.message || '검색에 실패했습니다.')}</div>`
+    return
+  }
   if (!books.length) {
     results.innerHTML = '<div style="padding:8px 12px;font-size:12px;color:#8C8680">No results.</div>'
     return
@@ -337,16 +355,16 @@ async function runSearch(q) {
       document.getElementById('title-input').value = b.title || ''
       document.getElementById('author-input').value = b.author || ''
       document.getElementById('publisher-input').value = b.publisher || ''
-      if (b.cover) setBook(b.cover)
+      if (b.cover) setBook(proxiedCover(b.cover))
       results.classList.remove('open')
       document.getElementById('search-input').value = ''
     })
   })
 }
 
-// TTB 키 변경
+// API 키 변경
 document.getElementById('change-key-btn').addEventListener('click', () => {
-  document.getElementById('ttb-key-input').value = getTtbKey()
+  document.getElementById('kakao-key-input').value = getApiKey()
   showOnboarding()
 })
 
